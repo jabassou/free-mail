@@ -114,6 +114,7 @@ kbd{border-bottom-width:2px}
 @keyframes spin{to{transform:rotate(360deg)}}
 .iconbtn{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:9px;border:0;background:none;color:var(--muted);cursor:pointer;transition:background .15s,color .15s}
 .iconbtn:hover{background:var(--surface2);color:var(--ink)}.iconbtn.del:hover{background:var(--err-soft);color:var(--err)}
+.iconbtn.block{background:var(--err);color:#fff}.iconbtn.block:hover{background:var(--err);color:#fff;filter:brightness(1.1)}
 
 input,select,textarea{font:inherit;color:var(--ink);background:var(--surface2);border:1px solid var(--line2);border-radius:11px;padding:9px 12px;min-width:0;transition:border-color .2s,box-shadow .2s}
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
@@ -1872,6 +1873,7 @@ async function openMsg(uid,remote=false){
       <button class="iconbtn" id="rUnread" title="Marquer non lu (U)">${I('mail','sm')}</button>
       <button class="iconbtn" id="rPhish" title="Signaler comme phishing">${I('shield','sm')}</button>
       <button class="iconbtn" id="rHeaders" title="Voir les en-têtes (antispam, SPF/DKIM/DMARC)">${I('info','sm')}</button>
+      <button class="iconbtn block" id="rBlock" title="Diagnostic antispam et blocage en un clic">${I('shield','sm')}</button>
       <button class="iconbtn del" id="rDel" title="Supprimer (#)">${I('trash','sm')}</button>
       <span class="sp"></span>${m.unsubscribe?`<button class="btn xs" id="rUnsub" title="Se désabonner de cet expéditeur">${I('unsub','sm')}<span class="tl">Désabonner</span></button>`:''}
       <button class="btn xs" id="rWizard" title="Créer un filtre pour cet expéditeur">${I('spark','sm')}<span class="tl">Filtrer</span></button></div>
@@ -1886,6 +1888,7 @@ async function openMsg(uid,remote=false){
   $('#rReply').onclick=()=>compose('reply'); $('#rReplyAll').onclick=()=>compose('replyall'); $('#rFwd').onclick=()=>compose('forward');
   $('#rPhish').onclick=()=>mPhish([uid],m.subject);
   $('#rHeaders').onclick=()=>showHeaders(RF(),uid);
+  $('#rBlock').onclick=()=>blockDialog(RF(),uid);
   $('#rDel').onclick=()=>mDelete([uid]); $('#rUnread').onclick=()=>{ mFlag([uid],'seen',false); showEmptyReader(); MB.cur=null; };
   $('#rStar').onclick=()=>mFlag([uid],'flagged',!m.flagged).then(()=>{ m.flagged=!m.flagged; $('#rStar').style.color=m.flagged?'#f59e0b':''; });
   $('#rMove').onclick=e=>moveMenu(e.currentTarget,[uid]);
@@ -1939,6 +1942,7 @@ async function openThread(uid){
       <button class="iconbtn" id="rUnread" title="Marquer non lu (U)">${I('mail','sm')}</button>
       <button class="iconbtn" id="rPhish" title="Signaler comme phishing">${I('shield','sm')}</button>
       <button class="iconbtn" id="rHeaders" title="Voir les en-têtes (antispam, SPF/DKIM/DMARC)">${I('info','sm')}</button>
+      <button class="iconbtn block" id="rBlock" title="Diagnostic antispam et blocage en un clic">${I('shield','sm')}</button>
       <button class="iconbtn del" id="rDel" title="Supprimer la conversation (#)">${I('trash','sm')}</button>
       <span class="sp"></span><button class="btn xs" id="rExpand" title="Tout déplier">${I('down','sm')}<span class="tl">Tout déplier</span></button>
       <button class="btn xs" id="rWizard" title="Créer un filtre pour cet expéditeur">${I('spark','sm')}<span class="tl">Filtrer</span></button></div>
@@ -1950,6 +1954,7 @@ async function openThread(uid){
   $('#rReply').onclick=()=>withLast(()=>compose('reply')); $('#rReplyAll').onclick=()=>withLast(()=>compose('replyall')); $('#rFwd').onclick=()=>withLast(()=>compose('forward'));
   $('#rPhish').onclick=()=>mPhish(curUids(),t.subject);
   $('#rHeaders').onclick=()=>{ const x=t.items[t.items.length-1]; showHeaders(x.folder,x.uid); };
+  $('#rBlock').onclick=()=>{ const x=t.items[t.items.length-1]; blockDialog(x.folder,x.uid); };
   $('#rDel').onclick=()=>mDelete(curUids()); $('#rUnread').onclick=()=>{ mFlag(curUids(),'seen',false); showEmptyReader(); MB.cur=null; };
   const g=MB.gmap.get(uid); const fl=()=>g&&g.items.some(x=>x.flagged); $('#rStar').style.color=fl()?'#f59e0b':'';
   $('#rStar').onclick=()=>{ const on=!fl(); mFlag(curUids(),'flagged',on).then(()=>{ $('#rStar').style.color=on?'#f59e0b':''; }); };
@@ -2045,6 +2050,60 @@ async function showHeaders(folder,uid){
       <pre translate="no" class="notes" style="margin:8px 0 0;font-size:11.5px;white-space:pre-wrap;word-break:break-all;max-height:36vh">${esc(r.headers.map(h=>h.name+': '+h.value).join('\n'))}</pre></details>`;
   const cp=d.querySelector('[data-h=copy]'); cp.disabled=false;
   cp.onclick=async()=>{ try{ await navigator.clipboard.writeText(r.headers.map(h=>h.name+': '+h.value).join('\n')); toast(L2('En-têtes copiés','Headers copied')); }catch(e){ toast(L2('Copie impossible','Copy failed'),'err'); } };
+}
+async function blockDialog(folder,uid){
+  closeUpdateDialog();
+  const junk=MB.folders.find(f=>f.role==='junk');
+  const d=document.createElement('div'); d.className='upd-scrim'; d.setAttribute('role','dialog'); d.setAttribute('aria-modal','true');
+  d.innerHTML=`<div class="upd-box" style="width:min(640px,100%)"><div class="hd"><div class="chip-ic" style="background:var(--err-soft);color:var(--err)">${I('shield')}</div><div><h3>${L2('Diagnostic antispam','Spam diagnosis')}</h3>
+      <div class="sub">${L2('Analyse des en-têtes et des liens, puis blocage de l’expéditeur en un clic','Headers and links analysed, then the sender is blocked in one click')}</div></div></div>
+    <div id="bkBody" style="padding:0 18px;overflow:auto"><div class="small muted">${L2('Analyse en cours…','Analysing…')}</div></div>
+    <div class="ft"><button class="btn" data-b="close">${L2('Annuler','Cancel')}</button><button class="btn danger" data-b="go" disabled>${I('shield','sm')}${L2('Bloquer et créer le filtre','Block and create the filter')}</button></div></div>`;
+  document.body.appendChild(d);
+  const close=()=>d.remove(); d.onclick=e=>{ if(e.target===d) close(); }; d.querySelector('[data-b=close]').onclick=close;
+  const go=d.querySelector('[data-b=go]');
+  let r; try{ r=await api(`mail/diagnose?folder=${encodeURIComponent(folder)}&uid=${uid}`); }
+  catch(e){ $('#bkBody').innerHTML=`<div class="issue error">${I('alert')}<div>${esc(e.message)}</div></div>`; return; }
+  const why={return_path_differs:L2("Le Return-Path est sur un autre domaine que l’expéditeur affiché","Return-Path is on a different domain than the displayed sender"),
+    reply_to_differs:L2("L’adresse de réponse est sur un autre domaine","Reply-To is on a different domain"),
+    auth_failed:L2("SPF, DKIM ou DMARC a échoué : expéditeur probablement usurpé","SPF, DKIM or DMARC failed: the sender is probably spoofed"),
+    free_flagged_spam:L2("Free l’a déjà repéré comme spam","Free already flagged it as spam"),
+    suspect_subject:L2("Objet typique d’une arnaque (paiement, facture, colis, compte…)","Subject typical of a scam (payment, invoice, parcel, account…)"),
+    generic_sender_name:L2("Nom d’expéditeur générique (« Votre Agence », « Support »…)","Generic sender name (“Your Agency”, “Support”…)"),
+    foreign_links:L2("Le corps contient des liens vers d’autres domaines","The body links to other domains")};
+  const srcL={from:L2('expéditeur','sender'),return_path:'Return-Path',reply_to:'Reply-To',unsubscribe:L2('lien de désabonnement','unsubscribe link')};
+  const verdict={hostile:['error',L2('Ce mail ressemble à une arnaque','This mail looks like a scam')],suspect:['warning',L2('Ce mail est suspect','This mail is suspicious')],
+    unknown:['info',L2('Rien d’anormal dans les en-têtes — à toi de juger','Nothing odd in the headers — your call')]}[r.verdict];
+  const chip=(k,v)=>`<span class="chip"><b>${k}</b>&nbsp;${esc(v||L2('absent','none'))}</span>`;
+  const cond=(c,i)=>`<label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" data-c="${i}" checked><b translate="no">${esc(c.header?c.header+' : ':'From : ')}${esc(c.value)}</b><span class="tiny muted">${esc(srcL[c.source]||c.source)}</span></label>`;
+  const lk=l=>`<span class="chip" translate="no" title="${l.shared?L2('Infrastructure partagée : jamais bloquée','Shared infrastructure: never blocked'):l.covered?L2('Même domaine que l’expéditeur : déjà couvert','Same domain as the sender: already covered'):L2('Affiché pour info : un filtre ne peut pas viser le corps du mail ici','Shown for info: a filter cannot target the body here')}">${esc(l.domain)} ×${l.count}${l.shared?' · '+L2('partagé','shared'):l.covered?' · '+L2('couvert','covered'):''}</span>`;
+  $('#bkBody').innerHTML=`
+    <div class="issue ${verdict[0]}" style="margin:4px 0 8px">${I(verdict[0]==='info'?'info':'alert')}<div><b>${verdict[1]}</b></div></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px">${chip('SPF',r.auth.spf)}${chip('DKIM',r.auth.dkim)}${chip('DMARC',r.auth.dmarc)}</div>
+    ${r.reasons.length?`<ul class="small" style="margin:0 0 10px 18px;padding:0">${r.reasons.map(x=>`<li>${esc(why[x]||x)}</li>`).join('')}</ul>`:''}
+    ${r.conditions.length?`<div class="small" style="font-weight:650;margin:10px 0 4px">${L2('Le filtre bloquera','The filter will block')}</div>${r.conditions.map(cond).join('')}
+      <div class="small muted" style="margin-top:6px">${L2('Action : dossier Spam (récupérable), en position 1 sur le serveur Free. Le mail ouvert part aussi dans le Spam.','Action: Spam folder (recoverable), top priority on the Free server. The open mail is moved to Spam too.')}</div>`
+      :`<div class="issue warning">${I('alert')}<div>${L2('Aucun domaine bloquable : tous sont des fournisseurs partagés (SES, Gmail…). Utilise plutôt « Signaler comme phishing » (filtre par sujet).','No blockable domain: all of them are shared providers (SES, Gmail…). Use “Report as phishing” (subject filter) instead.')}</div></div>`}
+    ${r.links.length?`<div class="small" style="font-weight:650;margin:12px 0 4px">${L2('Liens trouvés dans le mail (jamais ouverts)','Links found in the mail (never opened)')}</div><div style="display:flex;gap:6px;flex-wrap:wrap">${r.links.map(lk).join('')}</div>`:''}
+    ${r.skipped.length?`<div class="tiny muted" style="margin-top:8px">${L2('Ignorés (fournisseurs partagés) : ','Ignored (shared providers): ')}${esc([...new Set(r.skipped.map(x=>x.domain))].join(', '))}</div>`:''}
+    <div id="bkMsg" class="small" style="margin:10px 0"></div>`;
+  if(!r.conditions.length) return;
+  go.disabled=false;
+  go.onclick=async()=>{
+    const picked=$$('#bkBody [data-c]').filter(x=>x.checked).map(x=>r.filter.conditions[+x.dataset.c]);
+    if(!picked.length){ toast(L2('Coche au moins un domaine','Tick at least one domain'),'err'); return; }
+    go.disabled=true; const msg=$('#bkMsg'); msg.textContent=L2('Création du filtre sur le serveur Free…','Creating the filter on the Free server…');
+    try{
+      const res=await api('mail/block',{folder,uid,dest:junk?junk.name:null,filter:{...r.filter,conditions:picked}});
+      close(); FILTERS=[];
+      if(res.moved){ removeLocal([uid]); loadFolders(); }
+      toast(L2(`Filtre « ${res.name} » créé (position ${res.position})`+(res.moved?' · mail déplacé dans le Spam':''),`Filter “${res.name}” created (position ${res.position})`+(res.moved?' · mail moved to Spam':'')));
+    }catch(e){
+      go.disabled=false;
+      msg.innerHTML=`<div class="issue error">${I('alert')}<div>${esc(e.message)}${/webmail/i.test(e.message)?`<div style="margin-top:8px"><button class="btn xs" id="bkLogin">${I('zap','sm')}${L2('Connexion au webmail Free','Sign in to Free webmail')}</button></div>`:''}</div></div>`;
+      const bl=$('#bkLogin'); if(bl) bl.onclick=async()=>{ bl.disabled=true; try{ await api('login',{mode:SESSION.macapp?'window':'auto'}); msg.textContent=L2('Connecté : clique de nouveau sur « Bloquer ».','Signed in: click “Block” again.'); }catch(x){ msg.textContent=x.message; bl.disabled=false; } };
+    }
+  };
 }
 async function mPhish(uids,subject){
   const junk=MB.folders.find(f=>f.role==='junk');

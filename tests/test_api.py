@@ -183,5 +183,20 @@ def test_mail_headers_summary_and_stays_unread(server, imap):
     assert imap.find("INBOX", subject)[0][1] is False, "reading headers must not mark the mail as read"
 
 
+def test_mail_diagnose_proposes_a_filter_and_stays_unread(server, imap):
+    subject = imap.put(subject=f"diag {uuid.uuid4().hex[:6]}", Return_Path="<bounce@bad.example>")
+    uid = _uid(server, "INBOX", subject)
+    r = server(f"mail/diagnose?folder=INBOX&uid={uid}")
+    assert any(c["header"] == "Return-Path" and c["value"] == "@bad.example" for c in r["conditions"])
+    assert r["filter"]["actions"] == [{"type": "junk"}] and "return_path_differs" in r["reasons"]
+    assert imap.find("INBOX", subject)[0][1] is False, "diagnosing must not mark the mail as read"
+
+
+def test_mail_block_refuses_empty_and_shared_domains(server):
+    server("mail/block", {"filter": {"name": "x", "conditions": []}}, status=400)
+    server("mail/block", {"filter": {"name": "x", "conditions": [{"field": "from", "op": "contains", "value": "@gmail.com"}]}}, status=400)
+    server("mail/block", {"filter": {"name": "x", "conditions": [{"field": "from", "op": "contains", "value": "@a.b"}]}}, status=400)
+
+
 def test_update_install_is_macos_app_only(server):
     server("update/install", {"url": "https://github.com/jabassou/free-mail/releases/download/v1/a.dmg"}, status=400)
