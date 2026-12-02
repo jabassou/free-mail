@@ -448,6 +448,116 @@ def get_headers(mb: fm.Mailbox, folder: str, uid: str) -> dict:
             "received": [h["value"] for h in headers if h["name"].lower() == "received"][-1:] }
 
 
+# --------------------------------------------------------------------------- one-click antispam diagnosis
+# Registered domains shared by thousands of senders: blocking them would block legitimate mail too.
+SHARED_INFRA = frozenset("""
+amazonses.com amazon.com amazonaws.com gmail.com googlemail.com google.com googleusercontent.com outlook.com hotmail.com
+hotmail.fr live.com live.fr msn.com microsoft.com office365.com yahoo.com yahoo.fr icloud.com me.com apple.com free.fr
+orange.fr wanadoo.fr sfr.fr laposte.net proton.me protonmail.com gmx.com gmx.fr aol.com sendgrid.net sendgrid.com mailgun.org
+mailgun.com mailchimp.com mcsv.net mcdlv.net rsgsv.net sparkpostmail.com sparkpost.com mandrillapp.com postmarkapp.com
+sendinblue.com brevo.com sib-mail.com mailjet.com mjt.lu constantcontact.com hubspot.com hs-sites.com salesforce.com
+facebook.com facebookmail.com twitter.com x.com linkedin.com instagram.com youtube.com github.com w3.org bit.ly t.co
+goo.gl tinyurl.com ow.ly dropbox.com paypal.com stripe.com cloudflare.com
+""".split())
+_MULTI_TLD = frozenset({"co.uk", "org.uk", "ac.uk", "gov.uk", "com.au", "net.au", "com.br", "com.mx", "co.jp", "co.nz", "co.za",
+                        "com.tr", "com.cn", "com.hk", "com.sg", "co.in", "com.ar", "co.il"})
+_SUSPECT_SUBJECT = re.compile(
+    r"r[ée]capitulatif|achat par carte|paiement|facture|remboursement|colis|livraison|compte (?:suspendu|bloqu|limit)|"
+    r"s[ée]curit[ée]|v[ée]rif|urgent|derni[eè]re chance|gagn|f[ée]licitations|abonnement|renouvel|amende|imp[ôo]ts?|"
+    r"invoice|payment|refund|parcel|delivery|account|suspend|verify|winner|prize", re.I)
+_URL = re.compile(r"""https?://([A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?)(?::\d+)?""", re.I)
+
+
+def registered_domain(host: str) -> str:
+    """genbunny.com for rsend.genbunny.com; example.co.uk for a.b.example.co.uk."""
+    parts = [p for p in (host or "").lower().strip(".").split(".") if p]
+    if len(parts) <= 2:
+        return ".".join(parts)
+    return ".".join(parts[-3:] if ".".join(parts[-2:]) in _MULTI_TLD else parts[-2:])
+
+
+def is_shared(host: str, own: frozenset = frozenset()) -> bool:
+    reg = registered_domain(host)
+    return reg in SHARED_INFRA or reg in own
+
+
+def _body_hosts(msg) -> dict[str, int]:
+    """Hosts of the http(s) links found in the text/html parts (href and bare URLs), with a count."""
+    counts: dict[str, int] = {}
+    for part in msg.walk():
+        if part.is_multipart() or part.get_content_type() not in ("text/html", "text/plain"):
+            continue
+        try:
+            txt = part.get_content()
+        except Exception:  # noqa: BLE001
+            continue
+        for m in _URL.finditer(str(txt)):
+            h = m.group(1).lower().strip(".")
+            if "." in h:
+                counts[h] = counts.get(h, 0) + 1
+    return counts
+
+
+def plan_block(summary: dict, subject: str, body_hosts: dict[str, int], list_unsub: str, own_domains=()) -> dict:
+    """Pure: from a get_headers() summary + the body links, decide whether the mail looks hostile and which header
+    conditions would block its sender. Conditions only use headers the app's filter editor can edit later."""
+    own = frozenset(d.lower() for d in own_domains if d)
+    doms, auth, notes = summary["domains"], summary["auth"], list(summary["notes"])
+    conds, seen, skipped = [], set(), []
+
+    def add(field: str, header: str, host: str, why: str):
+        if not host or "." not in host:
+            return
+        val = "@" + host
+        if is_shared(host, own):
+            skipped.append({"domain": host, "why": "shared" if registered_domain(host) not in own else "own", "source": why})
+            return
+        if val in seen:
+            return
+        seen.add(val)
+        conds.append({"field": field, "header": header, "op": "contains", "value": val, "source": why, "domain": host})
+
+    add("from", "", doms.get("from", ""), "from")
+    add("header", "Return-Path", doms.get("return_path", ""), "return_path")
+    add("header", "Reply-To", doms.get("reply_to", ""), "reply_to")
+    for m in _URL.finditer(list_unsub or ""):
+        h = m.group(1).lower()
+        if is_shared(h, own):
+            skipped.append({"domain": h, "why": "shared", "source": "unsubscribe"})
+        elif "." in h and ("." + h) not in seen and not any(c["value"].endswith(h) for c in conds):
+            seen.add("." + h)
+            conds.append({"field": "header", "header": "List-Unsubscribe", "op": "contains", "value": h, "source": "unsubscribe", "domain": h})
+    covered = {registered_domain(c["domain"]) for c in conds}
+    links = sorted(({"domain": h, "count": n, "shared": is_shared(h, own), "covered": registered_domain(h) in covered}
+                    for h, n in body_hosts.items()), key=lambda x: (-x["count"], x["domain"]))[:12]
+    reasons = list(notes)
+    st = " ".join(h["value"] for h in summary["spam"])
+    if re.search(r"state=SPAM|X-Spam-Flag.*YES", st, re.I):
+        reasons.append("free_flagged_spam")
+    if _SUSPECT_SUBJECT.search(subject or ""):
+        reasons.append("suspect_subject")
+    if re.search(r"^\s*(votre|your|service|support|info|admin)\b[^<]{0,20}<", summary["identity"].get("from", ""), re.I):
+        reasons.append("generic_sender_name")
+    if any(not l["shared"] and not l["covered"] for l in links[:5]) and conds:
+        reasons.append("foreign_links")
+    name = f"{registered_domain(conds[0]['domain'])} → Spam" if conds else ""
+    return {"conditions": conds, "skipped": skipped, "links": links, "reasons": reasons, "name": name,
+            "verdict": "hostile" if len(reasons) >= 2 or {"auth_failed", "free_flagged_spam"} & set(reasons) else "suspect" if reasons else "unknown",
+            "filter": {"name": name, "active": True, "any": True, "stop": True, "actions": [{"type": "junk"}],
+                       "conditions": [{k: c[k] for k in ("field", "header", "op", "value")} for c in conds]} if conds else None}
+
+
+def diagnose(mb: fm.Mailbox, folder: str, uid: str, own_domains=()) -> dict:
+    """Read-only (never marks the mail as read): headers summary + links + the filter that would block the sender."""
+    summ = get_headers(mb, folder, uid)
+    raw, _ = _fetch_raw(mb, uid)
+    msg = email.message_from_bytes(raw, policy=email.policy.default)
+    unsub = " ".join(h["value"] for h in summ["headers"] if h["name"].lower() == "list-unsubscribe")
+    plan = plan_block(summ, str(msg.get("Subject", "")), _body_hosts(msg), unsub, own_domains)
+    plan["auth"], plan["identity"] = summ["auth"], summ["identity"]
+    return plan
+
+
 def get_message(mb: fm.Mailbox, folder: str, uid: str, mark_seen: bool = True) -> dict:
     raw_f = mb.resolve(folder)
     mb.select(raw_f, readonly=not mark_seen)

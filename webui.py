@@ -813,6 +813,43 @@ class Handler(BaseHTTPRequestHandler):
     def api_get_mail_headers(self, a):
         return mail(lambda mb: mailweb.get_headers(mb, a["folder"], a["uid"]))
 
+    def _own_domains(self) -> frozenset:
+        return frozenset(d for d in (mailweb._domain(cfg().get("user", "")),) if d)
+
+    def api_get_mail_diagnose(self, a):
+        """One-click antispam, step 1 (read-only): what the headers and links say, and the filter that would block the sender."""
+        return mail(lambda mb: mailweb.diagnose(mb, a["folder"], a["uid"], self._own_domains()))
+
+    def api_post_mail_block(self, a):
+        """One-click antispam, step 2: save a top-priority « → Spam » server filter from the diagnosed model, then move the mail."""
+        m = a.get("filter") or {}
+        conds = m.get("conditions") or []
+        if not conds:
+            raise ApiError(400, "Aucun domaine à bloquer.")
+        own = self._own_domains()
+        for c in conds:
+            v = (c.get("value") or "").strip()
+            host = v.lstrip("@").lower()
+            if len(host) < 4 or "." not in host or mailweb.is_shared(host, own):
+                raise ApiError(400, f"Domaine trop générique pour être bloqué : {v}")
+        m = {**m, "actions": [{"type": "junk"}], "stop": True, "any": True, "active": True}
+        taken = {r.get("name") for r in get_rules()}
+        base, n = (m.get("name") or "").strip() or "Antispam", 2
+        m["name"] = base
+        while m["name"] in taken:
+            m["name"], n = f"{base} ({n})", n + 1
+        res = self.api_post_filters_save({"filter": m, "position": "top"})
+        moved = False
+        dest = a.get("dest")
+        if dest and a.get("uid") and a.get("folder") and dest != a["folder"]:
+            try:
+                mail(lambda mb: mailweb.move(mb, a["folder"], [a["uid"]], dest))
+                seen_on_device(a["folder"], [a["uid"]])
+                moved = True
+            except (ApiError, mailweb.MailError):
+                moved = False
+        return {"ok": True, "name": m["name"], "position": res.get("position", 1), "moved": moved, "backup": res.get("backup")}
+
     def api_get_mail_att(self, a):
         data, ctype, fname = mail(lambda mb: mailweb.get_attachment(mb, a["folder"], a["uid"], int(a["part"])))
         return ("__binary__", data, ctype, fname)
