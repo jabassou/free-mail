@@ -10,6 +10,9 @@ LABEL org.opencontainers.image.source="https://github.com/jabassou/free-mail" \
       org.opencontainers.image.description="Free Mail Manager - headless web UI for a Free (Zimbra) mailbox"
 
 WORKDIR /app
+# Unbuffered stdout: print() is block-buffered (not line-buffered) once it isn't a TTY, which is always true
+# under a container - without this, `docker logs`/`podman logs` show nothing until the process exits.
+ENV PYTHONUNBUFFERED=1
 
 COPY docker/requirements.txt docker/requirements.txt
 RUN pip install --no-cache-dir -r docker/requirements.txt
