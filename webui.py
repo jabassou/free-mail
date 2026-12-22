@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """freemail web UI - local dashboard for a Free (Zimbra) mailbox.
 
-Runs on 127.0.0.1 only, protected by a random per-run token. The Zimbra session cookie
-is kept in memory only (never written to disk). IMAP uses the password stored in the
+Runs on 127.0.0.1 only, protected by a random per-run token: every request is also checked against the
+Host header (_host_ok), which is what actually enforces "local access only", not the bind address alone
+(dockerapp.py sets FREEMAIL_BIND=0.0.0.0 so the container's published port reaches this server; it is
+still only reachable as http://localhost:PORT/, which is the only Host value _host_ok accepts). The Zimbra
+session cookie is kept in memory only (never written to disk). IMAP uses the password stored in the
 macOS Keychain by `./freemail.py auth`.
 
     ./webui.py            # opens http://127.0.0.1:8765/?t=<token>
@@ -1418,7 +1421,10 @@ def start_server(port: int, imap_session: bool = False, notify: str = "none", in
             print("session IMAP ouverte (mot de passe stocké)")
         except (SystemExit, Exception) as e:  # noqa: BLE001
             print(f"[warn] session IMAP automatique impossible : {e}", file=sys.stderr)
-    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    # FREEMAIL_BIND: only dockerapp.py sets this (to 0.0.0.0, so the container's published port reaches the
+    # server); _host_ok() still rejects any request whose Host header isn't 127.0.0.1/localhost regardless
+    # of the bind address, so this does not relax the "local access only" guarantee documented above.
+    srv = ThreadingHTTPServer((os.environ.get("FREEMAIL_BIND", "127.0.0.1"), port), Handler)
     SCHED[0] = extras.Scheduler(cfg, _send_password, mail, refresh_status)
     SCHED[0].start()
     extras.diag(f"server started (v{APP_VERSION}, notify={notify})")

@@ -82,13 +82,14 @@ def repoint(fm, webui, home: Path) -> None:
     os.chdir(home)
 
 
-def _configured_user(home: Path) -> str | None:
+def configured_user(home: Path) -> str | None:
+    """The Free address already in home/config.yaml, if any (used by the desktop apps and dockerapp.py)."""
     p = home / "config.yaml"
     user = (yaml.safe_load(p.read_text()) or {}).get("user") if p.exists() else None
     return user if user and user != PLACEHOLDER_USER else None
 
 
-def _write_user(home: Path, user: str) -> None:
+def write_user(home: Path, user: str) -> None:
     p = home / "config.yaml"
     cfg = (yaml.safe_load(p.read_text()) or {}) if p.exists() else {}
     cfg["user"] = user
@@ -100,7 +101,7 @@ def ensure_credentials(home: Path, fm, ask=ask, alert=alert, store: str = "le Tr
 
     Returns the address, or None when the user cancels."""
     import keyring
-    user = _configured_user(home)
+    user = configured_user(home)
     if user and keyring.get_password(fm.KEYRING_SERVICE, user):
         return user
     while True:
@@ -114,7 +115,7 @@ def ensure_credentials(home: Path, fm, ask=ask, alert=alert, store: str = "le Tr
         if not user or "@" not in user or not pw:
             alert("Renseigne l'adresse complète et le mot de passe.")
             continue
-        _write_user(home, user)
+        write_user(home, user)
         try:
             fm.Mailbox(fm.load_config(str(home / "config.yaml")), password=pw).close()
         except (SystemExit, Exception) as e:  # noqa: BLE001

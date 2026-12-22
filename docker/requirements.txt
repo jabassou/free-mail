@@ -1,0 +1,6 @@
+# Headless deps for dockerapp.py. Deliberately excludes:
+# - keyring: no Secret Service / Keychain in a minimal container; freemail.get_password() already falls
+#   back to FREEMAIL_PASSWORD / FREEMAIL_PASSWORD_FILE (or the password is typed into the web UI).
+# - playwright: optional browser fallback for automatic webmail login only, needs a downloaded Chrome.
+PyYAML>=6.0.4
+requests>=2.34.2
