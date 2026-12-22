@@ -167,11 +167,11 @@ docker-up: docker-env docker-build ## Create .env if needed, build, then (re)sta
 .PHONY: docker-open
 docker-open: ## Open the running container's UI with its current token (Windows default browser from WSL, else $$BROWSER/xdg-open)
 	@url=""; \
-	for i in $$(seq 1 20); do \
+	for i in $$(seq 1 60); do \
 	  url=$$($(CTR) logs $(CONTAINER) 2>/dev/null | grep -o 'http://[^[:space:]]*t=[A-Za-z0-9_-]*' | tail -1); \
 	  [ -n "$$url" ] && break; sleep 1; \
 	done; \
-	if [ -z "$$url" ]; then echo "token not found yet in the logs - run: make docker-logs"; exit 1; fi; \
+	if [ -z "$$url" ]; then echo "token not found yet in the logs after 60s - run: make docker-logs"; exit 1; fi; \
 	echo "opening: $$url"; \
 	if command -v cmd.exe >/dev/null 2>&1; then cmd.exe /c start "" "$$url" >/dev/null 2>&1; \
 	elif command -v wslview >/dev/null 2>&1; then wslview "$$url"; \
