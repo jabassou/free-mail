@@ -12,7 +12,6 @@ Read, write and tidy up your mail in a clean, fast app with real notifications.
 [![Download the APK](https://img.shields.io/badge/Download-Android%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/jabassou/free-mail/releases/latest)
 &nbsp;
 [![Download for macOS](https://img.shields.io/badge/Download-macOS%20app-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/jabassou/free-mail/releases/latest)
-[![Download for Windows](https://img.shields.io/badge/Download-Windows%20app-0078D4?style=for-the-badge&logo=windows11&logoColor=white)](https://github.com/jabassou/free-mail/releases/latest)
 &nbsp;
 [![Run in Docker](https://img.shields.io/badge/Run%20in-Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)](#run-in-docker)
 
@@ -54,9 +53,14 @@ From the sources: `make app-install` builds the app and copies it to /Applicatio
 
 ## Install on Windows
 
-Download `FreeMail-v<version>-windows-x64-setup.exe` from the [latest release](https://github.com/jabassou/free-mail/releases/latest) and run it (per-user install, no administrator rights; Windows 10/11 with Microsoft Edge WebView2, preinstalled on Windows 11). The installer is not code-signed, so SmartScreen may show "unknown publisher" the first time: **More info > Run anyway**. A portable `FreeMail-v<version>-windows-x64-portable.exe` is attached too: a single file, nothing to install, just run it (it unpacks to a temp folder on each launch, so startup is a little slower than the installed app). On first launch the app asks for your Free address and password (stored in the Windows Credential Manager, never in a file); your data lives in `%APPDATA%\FreeMail` and survives updates and uninstalls. The in-app update button downloads and installs the new setup by itself; the portable exe has no auto-update, download a newer one from the releases page instead.
+There is no native Windows app: an unsigned, freshly built exe (installer or portable, any format) is routinely blocked outright by a managed PC's antivirus policy (Defender Attack Surface Reduction and similar), which an organization's IT controls and this project cannot work around. Free Mail runs in Docker instead - no exe on the host at all, works the same on a personal or a managed PC:
 
-A managed PC's antivirus policy (Defender Attack Surface Reduction and similar) can block an unsigned, freshly built exe outright regardless of format - if that happens, run Free Mail in Docker instead (see below): it needs no exe on the host at all.
+```bash
+docker compose up -d                 # see docker-compose.yml
+docker compose logs -f freemail      # prints http://localhost:8765/?t=<token>
+```
+
+On Windows, this is usually run from WSL2 with Podman instead of Docker Desktop - `make docker-up` builds, starts and opens the UI for you (token included), see [`Makefile`](Makefile) (`make help` lists every `docker-*` target) and the [technical guide](docs/TECHNICAL.md#docker) for the full setup (Podman Desktop on WSL2, a corporate TLS-inspecting proxy, etc).
 
 ## Run in Docker
 

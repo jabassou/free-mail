@@ -218,11 +218,6 @@ def _pick_dmg(dmgs: dict) -> str | None:
     return next((u for n, u in dmgs.items() if arch in n), next(iter(dmgs.values()), None))
 
 
-def _pick_exe(exes: dict) -> str | None:
-    """The Windows installer of the release (FreeMail-vX-windows-x64-setup.exe); x64 is the only build."""
-    return next((u for n, u in exes.items() if "windows" in n), None)
-
-
 def check_update(current: str, force: bool = False) -> dict:
     """Latest release of the app, cached UPDATE_EVERY seconds (ETag: an unchanged release costs no quota)."""
     with _upd_lock:
@@ -241,9 +236,7 @@ def check_update(current: str, force: bool = False) -> dict:
                         "apk": next((a["browser_download_url"] for a in rel.get("assets", [])
                                      if a.get("name", "").endswith(".apk")), None),
                         "dmgs": {a["name"]: a["browser_download_url"] for a in rel.get("assets", [])
-                                 if a.get("name", "").endswith(".dmg")},
-                        "exes": {a["name"]: a["browser_download_url"] for a in rel.get("assets", [])
-                                 if a.get("name", "").endswith("-setup.exe")}}
+                                 if a.get("name", "").endswith(".dmg")}}
                     st["etag"] = h.get("ETag") or h.get("etag")
             except Exception as e:  # noqa: BLE001
                 diag(f"update check failed: {e}", "warn")
@@ -258,7 +251,6 @@ def check_update(current: str, force: bool = False) -> dict:
     skip = get_settings().get("update_skip") or ""
     return {"current": current, "version": version, "available": bool(version) and _ver(version) > _ver(current),
             "skipped": bool(skip) and skip == version, "apk": rel.get("apk"), "url": rel.get("url"), "dmg": _pick_dmg(rel.get("dmgs") or {}),
-            "exe": _pick_exe(rel.get("exes") or {}),
             "notes": rel.get("notes") or "", "checked": st.get("checked"), "repo": UPDATE_REPO}
 
 

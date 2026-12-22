@@ -1,5 +1,0 @@
-# build-time and run-from-sources only (see windows/build-app.ps1): the native window and the bundler
-pywebview>=5.4
-pyinstaller>=6.10
-certifi
-pillow

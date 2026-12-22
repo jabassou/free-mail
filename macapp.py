@@ -97,7 +97,7 @@ def write_user(home: Path, user: str) -> None:
 
 
 def ensure_credentials(home: Path, fm, ask=ask, alert=alert, store: str = "le Trousseau macOS") -> str | None:
-    """First launch: ask for the Free address and password, test the IMAP login, store the password in the Keychain (or the OS credential store, see winapp.py).
+    """First launch: ask for the Free address and password, test the IMAP login, store the password in the Keychain.
 
     Returns the address, or None when the user cancels."""
     import keyring
