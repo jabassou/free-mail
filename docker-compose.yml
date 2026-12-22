@@ -1,0 +1,28 @@
+# docker compose up -d        then open http://localhost:8765/?t=<token> (see: docker compose logs -f freemail)
+# docker compose logs -f freemail   prints the URL with the token on every (re)start
+#
+# First run: set FREEMAIL_USER below (or export it) so the address is saved into the data volume's
+# config.yaml; after that you can remove it, the saved value is reused. Set FREEMAIL_PASSWORD the same
+# way, or leave it unset and type the password into the web UI once it opens (kept in memory only, asked
+# again after a restart) - or use env_file/secrets to avoid putting it in this file at all.
+services:
+  freemail:
+    build: .
+    # image: ghcr.io/jabassou/free-mail:latest   # once published, use this instead of "build: ." to skip building locally
+    container_name: freemail
+    restart: unless-stopped
+    ports:
+      - "8765:8765"
+    environment:
+      FREEMAIL_USER: "${FREEMAIL_USER:-}"
+      FREEMAIL_PASSWORD: "${FREEMAIL_PASSWORD:-}"
+    volumes:
+      - freemail-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8765/', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+
+volumes:
+  freemail-data:

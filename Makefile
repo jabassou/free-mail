@@ -8,6 +8,22 @@ PY     := $(VENV)/bin/python
 PIP    := $(VENV)/bin/pip
 REPO   ?= jabassou/free-mail
 VERSION_FILE := VERSION
+
+# Container engine for the docker-* targets below: podman (default) or docker.
+# PODMAN_CONNECTION lets a Podman Desktop setup on WSL2 (podman running in its own
+# machine, not the WSL distro) reach it: `podman system connection add --default ...`
+# already makes this the default connection, but we still pass it explicitly to every
+# command, since a plain `podman version` (no flag) does not reliably talk to it.
+CONTAINER_ENGINE   ?= podman
+PODMAN_CONNECTION  ?= podman-machine-default-remote
+ifeq ($(CONTAINER_ENGINE),podman)
+CTR := podman --connection $(PODMAN_CONNECTION)
+else
+CTR := docker
+endif
+IMAGE  ?= freemail:dev
+CONTAINER ?= freemail-dev
+VOLUME ?= freemail-dev-data
 CUR    := $(shell cat $(VERSION_FILE) 2>/dev/null)
 
 # ------------------------------------------------------------------ setup
@@ -128,6 +144,55 @@ filters-plan: $(PY) ## Diff filters.yaml against the server
 .PHONY: filters-push
 filters-push: $(PY) ## Push filters.yaml (auto backup first)
 	$(PY) freemail.py filters push --apply
+
+# ------------------------------------------------------------------ docker / podman (headless web UI)
+.PHONY: docker-env
+docker-env: ## Create .env (gitignored) for FREEMAIL_USER/FREEMAIL_PASSWORD if missing
+	@if [ -f .env ]; then echo ".env already exists, not touching it"; exit 0; fi; \
+	read -rp "Free address (e.g. john@free.fr): " u; [ -n "$$u" ] || exit 1; \
+	read -rsp "Free password: " p; echo; [ -n "$$p" ] || exit 1; \
+	printf 'FREEMAIL_USER=%s\nFREEMAIL_PASSWORD=%s\n' "$$u" "$$p" > .env; \
+	chmod 600 .env; echo ".env written (chmod 600)"
+
+.PHONY: docker-build
+docker-build: ## Build the freemail image ($(IMAGE))
+	$(CTR) build -t $(IMAGE) .
+
+.PHONY: docker-up
+docker-up: docker-env docker-build ## Create .env if needed, build, then (re)start the container ($(CONTAINER), port 8765) and open it in the browser
+	-$(CTR) rm -f $(CONTAINER) >/dev/null 2>&1
+	$(CTR) run -d --name $(CONTAINER) -p 8765:8765 --env-file .env -v $(VOLUME):/data $(IMAGE)
+	@$(MAKE) --no-print-directory docker-open
+
+.PHONY: docker-open
+docker-open: ## Open the running container's UI with its current token (Windows default browser from WSL, else $$BROWSER/xdg-open)
+	@tmp=$$(mktemp -u); mkfifo "$$tmp"; \
+	$(CTR) logs --tail 20 -f $(CONTAINER) >"$$tmp" 2>/dev/null & pid=$$!; \
+	url=$$(timeout 30 grep -m1 -o 'http://[^[:space:]]*t=[A-Za-z0-9_-]*' <"$$tmp") || true; \
+	kill $$pid 2>/dev/null || true; wait $$pid 2>/dev/null || true; rm -f "$$tmp"; \
+	if [ -z "$$url" ]; then echo "token not found in the logs after 30s - run: make docker-logs"; exit 1; fi; \
+	echo "opening: $$url"; \
+	if command -v cmd.exe >/dev/null 2>&1; then cmd.exe /c start "" "$$url" >/dev/null 2>&1; \
+	elif command -v wslview >/dev/null 2>&1; then wslview "$$url"; \
+	elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$$url"; \
+	else echo "open it manually: $$url"; fi
+
+.PHONY: docker-logs
+docker-logs: ## Follow the container logs (the access-token URL is printed there)
+	$(CTR) logs -f $(CONTAINER)
+
+.PHONY: docker-down
+docker-down: ## Stop and remove the container (keeps the data volume)
+	-$(CTR) stop $(CONTAINER)
+	-$(CTR) rm $(CONTAINER)
+
+.PHONY: docker-restart
+docker-restart: docker-down docker-build ## Rebuild the image and restart the container (dev loop after a code change), keeps the token/config
+	$(MAKE) --no-print-directory docker-up
+
+.PHONY: docker-reset
+docker-reset: docker-down ## Like docker-down, but also wipes the data volume (new token, config.yaml reset)
+	-$(CTR) volume rm $(VOLUME)
 
 # ------------------------------------------------------------------ quality
 .PHONY: test

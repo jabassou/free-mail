@@ -68,7 +68,7 @@ def get_password(user: str) -> str:
     if not pw:
         pf = Path(os.environ.get("FREEMAIL_PASSWORD_FILE") or Path.home() / ".config" / "freemail" / "password")
         if pf.is_file():
-            if pf.stat().st_mode & 0o077:
+            if os.name != "nt" and pf.stat().st_mode & 0o077:
                 print(f"[warn] {pf} is readable by others: chmod 600 it", file=sys.stderr)
             pw = pf.read_text().strip() or None
     if not pw:

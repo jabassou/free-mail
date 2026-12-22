@@ -1391,8 +1391,8 @@ async function loadFilters(){
   catch(e){ const zl=e.data?.zimbra_login&&window.FMAndroid, wl=e.status===409&&!window.FMAndroid;
     $('#fTable').innerHTML='<div class="issue '+(e.status===409?'info':'error')+'">'+I(e.status===409?'info':'alert')+'<div>'+esc(e.message)+((zl||wl)?'<div style="margin-top:12px"><button class="btn primary" id="zLogin">'+I('zap','sm')+'Connexion au webmail Free</button><div class="small muted" id="zLoginMsg" style="margin-top:8px"></div></div>':'')+'</div></div>';
     if(zl) $('#zLogin').onclick=()=>FMAndroid.zimbraLogin();
-    else if(wl) $('#zLogin').onclick=async()=>{ const b=$('#zLogin'), m=$('#zLoginMsg'); b.disabled=true; m.textContent=SESSION.macapp?L2('Une fenêtre s’ouvre : connecte-toi au webmail de Free (elle se ferme toute seule).','A window opens: sign in to Free webmail (it closes by itself).'):L2('Connexion au webmail de Free…','Signing in to Free webmail…');
-      try{ const r=await api('login',{mode:SESSION.macapp?'window':'auto'}); SESSION=await api('session'); toast(L2(`Connecté au webmail · ${r.filters} filtres`,`Signed in to webmail · ${r.filters} filters`)); loadFilters(); }
+    else if(wl) $('#zLogin').onclick=async()=>{ const b=$('#zLogin'), m=$('#zLoginMsg'); b.disabled=true; m.textContent=SESSION.desktop?L2('Une fenêtre s’ouvre : connecte-toi au webmail de Free (elle se ferme toute seule).','A window opens: sign in to Free webmail (it closes by itself).'):L2('Connexion au webmail de Free…','Signing in to Free webmail…');
+      try{ const r=await api('login',{mode:SESSION.desktop?'window':'auto'}); SESSION=await api('session'); toast(L2(`Connecté au webmail · ${r.filters} filtres`,`Signed in to webmail · ${r.filters} filters`)); loadFilters(); }
       catch(err){ b.disabled=false; m.textContent=err.message; } }; }
 }
 function renderFilters(){
@@ -1899,7 +1899,7 @@ async function openMsg(uid,remote=false){
   if(matchMedia('(max-width:860px)').matches){ $('#rBack').style.display='grid'; $('#rBack').onclick=closeReaderPane; }
   $$('[data-att]').forEach(b=>b.onclick=()=>downloadAtt(m,+b.dataset.att,b));
 }
-function openExt(url){ if(!url) return; if(window.FMAndroid) FMAndroid.openUrl(url); else if(SESSION.platform==='darwin') api('open/external',{url}).catch(()=>window.open(url,'_blank','noopener,noreferrer')); else window.open(url,'_blank','noopener,noreferrer'); }
+function openExt(url){ if(!url) return; if(window.FMAndroid) FMAndroid.openUrl(url); else if(SESSION.platform==='darwin'||SESSION.platform==='win32') api('open/external',{url}).catch(()=>window.open(url,'_blank','noopener,noreferrer')); else window.open(url,'_blank','noopener,noreferrer'); }
 async function unsubscribe(m,btn){ const who=(m.from[0]?.name||m.from[0]?.email||'cet expéditeur');
   if(!confirm(`Se désabonner de ${who} ?`)) return; busy(btn,true,'');
   try{ const r=await api('mail/unsubscribe',{folder:m.folder,uid:m.uid});
@@ -2101,7 +2101,7 @@ async function blockDialog(folder,uid){
     }catch(e){
       go.disabled=false;
       msg.innerHTML=`<div class="issue error">${I('alert')}<div>${esc(e.message)}${/webmail/i.test(e.message)?`<div style="margin-top:8px"><button class="btn xs" id="bkLogin">${I('zap','sm')}${L2('Connexion au webmail Free','Sign in to Free webmail')}</button></div>`:''}</div></div>`;
-      const bl=$('#bkLogin'); if(bl) bl.onclick=async()=>{ bl.disabled=true; try{ await api('login',{mode:SESSION.macapp?'window':'auto'}); msg.textContent=L2('Connecté : clique de nouveau sur « Bloquer ».','Signed in: click “Block” again.'); }catch(x){ msg.textContent=x.message; bl.disabled=false; } };
+      const bl=$('#bkLogin'); if(bl) bl.onclick=async()=>{ bl.disabled=true; try{ await api('login',{mode:SESSION.desktop?'window':'auto'}); msg.textContent=L2('Connecté : clique de nouveau sur « Bloquer ».','Signed in: click “Block” again.'); }catch(x){ msg.textContent=x.message; bl.disabled=false; } };
     }
   };
 }
@@ -2737,7 +2737,7 @@ function showUpdateState(){ const c=$('#sVerCur'), l=$('#sVerLast'); if(!c) retu
 function installUpdate(r){ closeUpdateDialog();
   if(window.FMAndroid&&FMAndroid.installUpdate&&r.apk){ let res='ok'; try{ res=FMAndroid.installUpdate(r.apk,r.version||''); }catch(e){ res=String(e); }
     res==='ok'?toast('Téléchargement de la mise à jour…'):toast(res,'err',8000); }
-  else if(SESSION.macapp&&r.dmg){ toast(L2('Téléchargement de la mise à jour…','Downloading the update…'),'',60000);
+  else if(SESSION.desktop&&r.dmg){ toast(L2('Téléchargement de la mise à jour…','Downloading the update…'),'',60000);
     api('update/install',{url:r.dmg}).then(()=>toast(L2("Installation terminée : l'app redémarre…",'Installed: the app is restarting…'),'',20000))
       .catch(e=>{ toast(L2('Mise à jour automatique impossible : ','Automatic update failed: ')+e.message,'err',8000); openExt(r.dmg); }); }
   else openExt((SESSION.platform==='darwin'&&r.dmg)||r.url||r.apk); }
