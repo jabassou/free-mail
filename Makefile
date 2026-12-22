@@ -159,10 +159,24 @@ docker-build: ## Build the freemail image ($(IMAGE))
 	$(CTR) build -t $(IMAGE) .
 
 .PHONY: docker-up
-docker-up: docker-env docker-build ## Create .env if needed, build, then (re)start the container ($(CONTAINER), port 8765)
+docker-up: docker-env docker-build ## Create .env if needed, build, then (re)start the container ($(CONTAINER), port 8765) and open it in the browser
 	-$(CTR) rm -f $(CONTAINER) >/dev/null 2>&1
 	$(CTR) run -d --name $(CONTAINER) -p 8765:8765 --env-file .env -v $(VOLUME):/data $(IMAGE)
-	@echo "started: http://127.0.0.1:8765/  (use 'make docker-logs' for the access-token URL)"
+	@$(MAKE) --no-print-directory docker-open
+
+.PHONY: docker-open
+docker-open: ## Open the running container's UI with its current token (Windows default browser from WSL, else $$BROWSER/xdg-open)
+	@url=""; \
+	for i in $$(seq 1 20); do \
+	  url=$$($(CTR) logs $(CONTAINER) 2>/dev/null | grep -o 'http://[^[:space:]]*t=[A-Za-z0-9_-]*' | tail -1); \
+	  [ -n "$$url" ] && break; sleep 1; \
+	done; \
+	if [ -z "$$url" ]; then echo "token not found yet in the logs - run: make docker-logs"; exit 1; fi; \
+	echo "opening: $$url"; \
+	if command -v cmd.exe >/dev/null 2>&1; then cmd.exe /c start "" "$$url" >/dev/null 2>&1; \
+	elif command -v wslview >/dev/null 2>&1; then wslview "$$url"; \
+	elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$$url"; \
+	else echo "open it manually: $$url"; fi
 
 .PHONY: docker-logs
 docker-logs: ## Follow the container logs (the access-token URL is printed there)
