@@ -169,7 +169,7 @@ docker-open: ## Open the running container's UI with its current token (Windows 
 	@tmp=$$(mktemp -u); mkfifo "$$tmp"; \
 	$(CTR) logs --tail 20 -f $(CONTAINER) >"$$tmp" 2>/dev/null & pid=$$!; \
 	url=$$(timeout 30 grep -m1 -o 'http://[^[:space:]]*t=[A-Za-z0-9_-]*' <"$$tmp") || true; \
-	kill $$pid 2>/dev/null; wait $$pid 2>/dev/null; rm -f "$$tmp"; \
+	kill $$pid 2>/dev/null || true; wait $$pid 2>/dev/null || true; rm -f "$$tmp"; \
 	if [ -z "$$url" ]; then echo "token not found in the logs after 30s - run: make docker-logs"; exit 1; fi; \
 	echo "opening: $$url"; \
 	if command -v cmd.exe >/dev/null 2>&1; then cmd.exe /c start "" "$$url" >/dev/null 2>&1; \
