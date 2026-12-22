@@ -21,6 +21,18 @@ COPY freemail.py mailweb.py webui.py extras.py macapp.py dockerapp.py VERSION \
      rules.example.yaml filters.example.yaml config.example.yaml ./
 COPY web/ web/
 
+# Trust any extra root CA dropped in docker/ca-certs/*.crt (not committed - see .gitignore). Needed when
+# the Docker/Podman host's network does TLS inspection (a corporate proxy re-signing HTTPS with its own
+# root): without the matching root in the trust store, the automatic webmail login fails with
+# "SSLError ... self-signed certificate in certificate chain" even though the request itself is fine.
+# requests/urllib3 use certifi's own bundle by default, not the system store, hence REQUESTS_CA_BUNDLE.
+RUN command -v update-ca-certificates >/dev/null 2>&1 || \
+    (apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*)
+COPY docker/ca-certs/ /usr/local/share/ca-certificates/extra/
+RUN update-ca-certificates
+ENV REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
+    SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+
 # Code above is read-only; data (config, rules, filters, backups, reports, token) lives in /data, a
 # separate volume - same split as the macOS/Windows apps' Application Support / %APPDATA% directory.
 RUN useradd --create-home --uid 1000 freemail && mkdir -p /data && chown freemail:freemail /data

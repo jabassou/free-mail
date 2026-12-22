@@ -164,6 +164,10 @@ The `Dockerfile` installs only `docker/requirements.txt` (PyYAML and requests; n
 
 This is the way to run Free Mail somewhere an unsigned Windows exe cannot: see the Windows section above for the Attack Surface Reduction policy that can block it on a managed PC regardless of installer vs. portable format - a container never hits that check at all, since nothing Windows-native is being executed.
 
+### Corporate TLS inspection
+
+On a managed network that re-signs outbound HTTPS with its own root CA (a transparent inspection proxy/firewall), the automatic webmail login (`_http_login` in `freemail.py`, used for server filters) can fail with `SSLError ... self-signed certificate in certificate chain`, even though the mailbox credentials and connection are otherwise fine: `requests`/`urllib3` verify against `certifi`'s own bundle, not the host OS's trust store, so they don't know about that root CA even when the OS and browsers already do. Drop the corporate root CA (exported from the OS trust store as Base-64/PEM, `.crt` extension) into `docker/ca-certs/` (gitignored, never built into the published image) before `make docker-build`/`docker build`: the `Dockerfile` runs `update-ca-certificates` and points `REQUESTS_CA_BUNDLE`/`SSL_CERT_FILE` at the resulting system bundle. This only adds a trust anchor the OS and browsers already have - it does not disable certificate verification.
+
 ## Android app (APK)
 
 Native Android app (`android/`, Kotlin + Chaquopy): the same Python backend runs inside the app on 127.0.0.1 (random port, per-install token) and the web UI is shown in a WebView. Android 10+ (minSdk 29), targetSdk 35.
