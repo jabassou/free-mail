@@ -21,8 +21,9 @@ CTR := podman --connection $(PODMAN_CONNECTION)
 else
 CTR := docker
 endif
-IMAGE ?= freemail:dev
+IMAGE  ?= freemail:dev
 CONTAINER ?= freemail-dev
+VOLUME ?= freemail-dev-data
 CUR    := $(shell cat $(VERSION_FILE) 2>/dev/null)
 
 # ------------------------------------------------------------------ setup
@@ -160,7 +161,7 @@ docker-build: ## Build the freemail image ($(IMAGE))
 .PHONY: docker-up
 docker-up: docker-env docker-build ## Create .env if needed, build, then (re)start the container ($(CONTAINER), port 8765)
 	-$(CTR) rm -f $(CONTAINER) >/dev/null 2>&1
-	$(CTR) run -d --name $(CONTAINER) -p 8765:8765 --env-file .env $(IMAGE)
+	$(CTR) run -d --name $(CONTAINER) -p 8765:8765 --env-file .env -v $(VOLUME):/data $(IMAGE)
 	@echo "started: http://127.0.0.1:8765/  (use 'make docker-logs' for the access-token URL)"
 
 .PHONY: docker-logs
@@ -173,8 +174,12 @@ docker-down: ## Stop and remove the container (keeps the data volume)
 	-$(CTR) rm $(CONTAINER)
 
 .PHONY: docker-restart
-docker-restart: docker-down docker-build ## Rebuild the image and restart the container (dev loop after a code change)
+docker-restart: docker-down docker-build ## Rebuild the image and restart the container (dev loop after a code change), keeps the token/config
 	$(MAKE) --no-print-directory docker-up
+
+.PHONY: docker-reset
+docker-reset: docker-down ## Like docker-down, but also wipes the data volume (new token, config.yaml reset)
+	-$(CTR) volume rm $(VOLUME)
 
 # ------------------------------------------------------------------ quality
 .PHONY: test
