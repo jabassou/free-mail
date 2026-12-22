@@ -1,6 +1,6 @@
 name: windows
 
-# Push a tag (the release workflow does it) to build the Windows app and attach the setup and the portable .zip
+# Push a tag (the release workflow does it) to build the Windows app and attach the setup and the portable exe
 # to the GitHub release published by apk.yml.
 on:
   push:
@@ -43,7 +43,7 @@ jobs:
       - name: Smoke test (the frozen app starts and serves its UI)
         shell: pwsh
         run: |
-          $p = Start-Process dist-win\FreeMail\FreeMail.exe -PassThru
+          $p = Start-Process dist-win\FreeMail.exe -PassThru
           Start-Sleep -Seconds 8
           if ($p.HasExited) { Get-Content "$env:APPDATA\FreeMail\freemail.log" -ErrorAction SilentlyContinue; throw "FreeMail.exe exited early (code $($p.ExitCode))" }
           Stop-Process $p -Force
@@ -53,7 +53,7 @@ jobs:
         with:
           name: FreeMail-windows
           path: |
-            FreeMail-v*-windows-x64.zip
+            FreeMail-v*-windows-x64-portable.exe
             FreeMail-v*-windows-x64-setup.exe
 
       - name: Attach to the release
@@ -66,4 +66,4 @@ jobs:
           # apk.yml creates the release: wait for it instead of racing it
           for _ in $(seq 1 45); do gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && break; sleep 20; done
           gh release view "$GITHUB_REF_NAME" >/dev/null
-          gh release upload "$GITHUB_REF_NAME" FreeMail-v*-windows-x64.zip FreeMail-v*-windows-x64-setup.exe --clobber
+          gh release upload "$GITHUB_REF_NAME" FreeMail-v*-windows-x64-portable.exe FreeMail-v*-windows-x64-setup.exe --clobber

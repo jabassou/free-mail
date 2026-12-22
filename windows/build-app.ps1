@@ -1,4 +1,5 @@
-# Build the Windows app: FreeMail-v<VERSION>-windows-x64.zip (portable) and ...-setup.exe (per-user installer).
+# Build the Windows app: FreeMail-v<VERSION>-windows-x64-portable.exe (single file, no install) and
+# ...-setup.exe (per-user installer, Start Menu shortcut, in-app update).
 # Run on Windows, from PowerShell 5.1+:   windows\build-app.ps1 [-Python .venv\Scripts\python.exe]
 # Neither file is Authenticode-signed: Windows SmartScreen shows "unknown publisher" for a copy downloaded
 # with a browser (More info > Run anyway). The in-app update downloads the setup itself, so it is not flagged.
@@ -12,7 +13,7 @@ function Run([string]$what, [scriptblock]$cmd) {
 }
 
 $version = (Get-Content VERSION -Raw).Trim()
-$zip = "FreeMail-v$version-windows-x64.zip"
+$portable = "FreeMail-v$version-windows-x64-portable.exe"
 $setup = "FreeMail-v$version-windows-x64-setup.exe"
 
 Run "pip install" { & $Python -m pip install -q -r requirements.txt -r windows/requirements.txt }
@@ -22,7 +23,9 @@ Run "icon" { & $Python windows/make_icon.py web/icons/icon-512.png build/win/Fre
 
 $here = $PWD.Path
 Run "PyInstaller" {
-    & $Python -m PyInstaller --noconfirm --clean --windowed --name FreeMail `
+    # --onefile: a single portable exe (no folder to unzip); --noupx avoids the extra antivirus false positives
+    # that UPX-packed executables are prone to. sys._MEIPASS (see macapp.BUNDLE) resolves the same way as --onedir.
+    & $Python -m PyInstaller --noconfirm --clean --onefile --windowed --noupx --name FreeMail `
         --icon "$here\build\win\FreeMail.ico" `
         --distpath dist-win --workpath build\win\work --specpath build\win `
         --add-data "$here\web;web" --add-data "$here\VERSION;." `
@@ -32,9 +35,9 @@ Run "PyInstaller" {
         winapp.py
 }
 
-Remove-Item $zip -ErrorAction SilentlyContinue
-Compress-Archive -Path dist-win\FreeMail -DestinationPath $zip -Force
-Write-Host "built: $zip"
+Remove-Item $portable -ErrorAction SilentlyContinue
+Copy-Item dist-win\FreeMail.exe $portable
+Write-Host "built: $portable"
 
 $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
 if (-not $iscc) {
@@ -46,7 +49,7 @@ if (-not $iscc) {
         Run "choco install innosetup" { choco install innosetup -y --no-progress }
         $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
     } else {
-        Write-Warning "Inno Setup 6 not found (https://jrsoftware.org/isdl.php): only the .zip was built"
+        Write-Warning "Inno Setup 6 not found (https://jrsoftware.org/isdl.php): only the portable exe was built"
         exit 0
     }
 }

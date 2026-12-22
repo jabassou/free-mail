@@ -4,7 +4,7 @@
 The release's per-user setup (FreeMail-vX-windows-x64-setup.exe, built with Inno Setup) is downloaded by the app
 itself (a browser would add the Mark of the Web that makes SmartScreen warn about an unsigned file) and run
 silently. The installer closes the running app, replaces the files and relaunches it (see windows/freemail.iss).
-A portable (.zip) copy has no uninstaller next to it and is not touched: the caller falls back to opening the download.
+A portable (single-exe) copy has no uninstaller next to it and is not touched: the caller falls back to opening the download.
 """
 from __future__ import annotations
 
