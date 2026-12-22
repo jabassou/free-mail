@@ -12,6 +12,8 @@ Read, write and tidy up your mail in a clean, fast app with real notifications.
 [![Download the APK](https://img.shields.io/badge/Download-Android%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/jabassou/free-mail/releases/latest)
 &nbsp;
 [![Download for macOS](https://img.shields.io/badge/Download-macOS%20app-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/jabassou/free-mail/releases/latest)
+&nbsp;
+[![Run in Docker](https://img.shields.io/badge/Run%20in-Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)](#run-in-docker)
 
 <img src="docs/images/desktop.png" alt="Free Mail on a computer: folders, message list and an open email" width="900">
 
@@ -47,6 +49,22 @@ Read, write and tidy up your mail in a clean, fast app with real notifications.
 Download `FreeMail-v<version>-macos-<arch>.dmg` from the [latest release](https://github.com/jabassou/free-mail/releases/latest), drag **Free Mail** to Applications and open it. The app is not notarized: the first time, right-click > Open (or `xattr -dr com.apple.quarantine "/Applications/Free Mail.app"`). On first launch it asks for your Free address and password (stored in the macOS Keychain, never in a file).
 
 From the sources: `make app-install` builds the app and copies it to /Applications, `make app-dev` runs it without bundling. Your data (rules, filters, backups, reports) lives in `~/Library/Application Support/FreeMail`. `make start` first fast-forwards to `origin/main` when the tree is clean (`UPDATE=0 make start` to skip).
+
+
+## Install on Windows
+
+There is no native Windows app: an unsigned, freshly built exe (installer or portable, any format) is routinely blocked outright by a managed PC's antivirus policy (Defender Attack Surface Reduction and similar), which an organization's IT controls and this project cannot work around. Free Mail runs in Docker instead - no exe on the host at all, works the same on a personal or a managed PC:
+
+```bash
+docker compose up -d                 # see docker-compose.yml
+docker compose logs -f freemail      # prints http://localhost:8765/?t=<token>
+```
+
+On Windows, this is usually run from WSL2 with Podman instead of Docker Desktop - `make docker-up` builds, starts and opens the UI for you (token included), see [`Makefile`](Makefile) (`make help` lists every `docker-*` target) and the [technical guide](docs/TECHNICAL.md#docker) for the full setup (Podman Desktop on WSL2, a corporate TLS-inspecting proxy, etc).
+
+## Run in Docker
+
+No install, no exe on the host: `docker compose up -d` (see [`docker-compose.yml`](docker-compose.yml)), then open `http://localhost:8765/?t=<token>` shown by `docker compose logs -f freemail`. Set `FREEMAIL_USER` (and, optionally, `FREEMAIL_PASSWORD`) the first time; after that the saved `config.yaml` in the `freemail-data` volume is reused. This is the same backend and UI as the desktop apps, headless, in a browser tab - see [`dockerapp.py`](dockerapp.py) and the [technical guide](docs/TECHNICAL.md#docker) for every option.
 
 ## Install on Android
 
@@ -128,7 +146,7 @@ Open menu → **Diagnostics** → **Copy**, then [open an issue](https://github.
 <details>
 <summary><b>Does it work on a computer?</b></summary>
 
-Yes, the same interface runs on a computer (macOS or Linux) with Python. See the [technical guide](docs/TECHNICAL.md).
+Yes, the same interface runs on a computer (macOS, Windows or Linux) with Python, or headless in Docker (see [Run in Docker](#run-in-docker)). See the [technical guide](docs/TECHNICAL.md).
 </details>
 
 ---

@@ -28,3 +28,10 @@ filters.yaml
 dist-mac/
 build/
 *.dmg
+dist-win/
+*.exe
+# docker/podman local credentials (make docker-env)
+.env
+# locally-trusted root CA certs (e.g. a corporate TLS-inspection proxy) - never shared, never committed
+docker/ca-certs/*
+!docker/ca-certs/.gitkeep
