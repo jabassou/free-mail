@@ -198,5 +198,5 @@ def test_mail_block_refuses_empty_and_shared_domains(server):
     server("mail/block", {"filter": {"name": "x", "conditions": [{"field": "from", "op": "contains", "value": "@a.b"}]}}, status=400)
 
 
-def test_update_install_is_macos_app_only(server):
+def test_update_install_is_desktop_app_only(server):
     server("update/install", {"url": "https://github.com/jabassou/free-mail/releases/download/v1/a.dmg"}, status=400)

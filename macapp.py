@@ -95,8 +95,8 @@ def _write_user(home: Path, user: str) -> None:
     p.write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True))
 
 
-def ensure_credentials(home: Path, fm, ask=ask, alert=alert) -> str | None:
-    """First launch: ask for the Free address and password, test the IMAP login, store the password in the Keychain.
+def ensure_credentials(home: Path, fm, ask=ask, alert=alert, store: str = "le Trousseau macOS") -> str | None:
+    """First launch: ask for the Free address and password, test the IMAP login, store the password in the Keychain (or the OS credential store, see winapp.py).
 
     Returns the address, or None when the user cancels."""
     import keyring
@@ -108,7 +108,7 @@ def ensure_credentials(home: Path, fm, ask=ask, alert=alert) -> str | None:
         if user is None:
             return None
         user = user.strip()
-        pw = ask(f"Mot de passe Free de {user} (stocké dans le Trousseau macOS) :", hidden=True) if user else None
+        pw = ask(f"Mot de passe Free de {user} (stocké dans {store}) :", hidden=True) if user else None
         if pw is None:
             return None
         if not user or "@" not in user or not pw:

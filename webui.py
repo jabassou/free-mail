@@ -640,7 +640,8 @@ class Handler(BaseHTTPRequestHandler):
         return {"logged": bool(STATE["cookie"] or STATE.get("imap")), "user": cfg().get("user"), "version": APP_VERSION, "auto": bool(STATE.get("auto")),
                 "zimbra": bool(STATE["cookie"]), "browser_login": _has_playwright(), "notifier": STATE.get("notifier"),
                 "platform": "android" if STATE.get("android") else "termux" if IS_TERMUX else sys.platform,
-                "macapp": bool(STATE.get("macapp"))}
+                "macapp": bool(STATE.get("macapp")), "winapp": bool(STATE.get("winapp")),
+                "desktop": bool(STATE.get("macapp") or STATE.get("winapp"))}
 
     def api_post_login(self, a):
         if a.get("mode") == "imap":
@@ -937,12 +938,16 @@ class Handler(BaseHTTPRequestHandler):
         return {"ok": True, "skipped": extras.get_settings()["update_skip"]}
 
     def api_post_update_install(self, a):
-        """macOS app only: download the release .dmg, swap the bundle and relaunch (no browser, so no quarantine flag)."""
-        if not STATE.get("macapp"):
-            raise ApiError(400, "Only available in the macOS app")
-        import macupdate
+        """Desktop apps only: macOS downloads the .dmg and swaps the bundle, Windows runs the release setup silently
+        (no browser either way, so no quarantine flag / Mark of the Web)."""
+        if STATE.get("winapp"):
+            import winupdate as updater
+        elif STATE.get("macapp"):
+            import macupdate as updater
+        else:
+            raise ApiError(400, "Only available in the desktop app")
         try:
-            r = macupdate.install(str(a.get("url", "")))
+            r = updater.install(str(a.get("url", "")))
         except ValueError as e:
             raise ApiError(400, str(e)) from None
         except (RuntimeError, OSError, subprocess.SubprocessError) as e:

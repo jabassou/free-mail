@@ -12,6 +12,7 @@ Read, write and tidy up your mail in a clean, fast app with real notifications.
 [![Download the APK](https://img.shields.io/badge/Download-Android%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/jabassou/free-mail/releases/latest)
 &nbsp;
 [![Download for macOS](https://img.shields.io/badge/Download-macOS%20app-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/jabassou/free-mail/releases/latest)
+[![Download for Windows](https://img.shields.io/badge/Download-Windows%20app-0078D4?style=for-the-badge&logo=windows11&logoColor=white)](https://github.com/jabassou/free-mail/releases/latest)
 
 <img src="docs/images/desktop.png" alt="Free Mail on a computer: folders, message list and an open email" width="900">
 
@@ -47,6 +48,11 @@ Read, write and tidy up your mail in a clean, fast app with real notifications.
 Download `FreeMail-v<version>-macos-<arch>.dmg` from the [latest release](https://github.com/jabassou/free-mail/releases/latest), drag **Free Mail** to Applications and open it. The app is not notarized: the first time, right-click > Open (or `xattr -dr com.apple.quarantine "/Applications/Free Mail.app"`). On first launch it asks for your Free address and password (stored in the macOS Keychain, never in a file).
 
 From the sources: `make app-install` builds the app and copies it to /Applications, `make app-dev` runs it without bundling. Your data (rules, filters, backups, reports) lives in `~/Library/Application Support/FreeMail`. `make start` first fast-forwards to `origin/main` when the tree is clean (`UPDATE=0 make start` to skip).
+
+
+## Install on Windows
+
+Download `FreeMail-v<version>-windows-x64-setup.exe` from the [latest release](https://github.com/jabassou/free-mail/releases/latest) and run it (per-user install, no administrator rights; Windows 10/11 with Microsoft Edge WebView2, preinstalled on Windows 11). The installer is not code-signed, so SmartScreen may show "unknown publisher" the first time: **More info > Run anyway**. A portable `FreeMail-v<version>-windows-x64.zip` is attached too (unzip and run `FreeMail.exe`). On first launch the app asks for your Free address and password (stored in the Windows Credential Manager, never in a file); your data lives in `%APPDATA%\FreeMail` and survives updates and uninstalls. The in-app update button downloads and installs the new setup by itself.
 
 ## Install on Android
 
@@ -128,7 +134,7 @@ Open menu → **Diagnostics** → **Copy**, then [open an issue](https://github.
 <details>
 <summary><b>Does it work on a computer?</b></summary>
 
-Yes, the same interface runs on a computer (macOS or Linux) with Python. See the [technical guide](docs/TECHNICAL.md).
+Yes, the same interface runs on a computer (macOS, Windows or Linux) with Python. See the [technical guide](docs/TECHNICAL.md).
 </details>
 
 ---

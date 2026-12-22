@@ -28,3 +28,5 @@ filters.yaml
 dist-mac/
 build/
 *.dmg
+dist-win/
+*.exe
