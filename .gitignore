@@ -30,3 +30,5 @@ build/
 *.dmg
 dist-win/
 *.exe
+# docker/podman local credentials (make docker-env)
+.env
